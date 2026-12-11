@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.1 - 2026-12-11
+
+Built against NEB 1.2.0.
+
+- Send pays a 63-character address, the kind that starts with `neb1q`. The chain takes these payments from block 41940.
+- Installs over 0.1.0 and keeps the key.
+
 ## 0.1.0 - 2026-11-23
 
 First version, built against NEB 1.0.5.
