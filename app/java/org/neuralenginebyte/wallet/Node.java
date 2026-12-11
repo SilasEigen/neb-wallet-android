@@ -34,7 +34,7 @@ final class Node {
     /** The id of the main network: the hash of its first block. */
     static final String MAINNET = "da2f5af7bb4c5e2bcc8d558b2f4f01d4c88557a943e6cff9cd035638fe9439ae";
     private static final Set<String> CALLS = new HashSet<>(Arrays.asList("getblockcount", "getblockhash", "getblock",
-            "getutxos", "sendrawtransaction"));
+            "getutxos", "getlock", "sendrawtransaction"));
     /** A JSON-RPC call of the wallet is small; a larger request is not passed on. */
     private static final int MAX_REQUEST = 65536, MAX_ANSWER = 8 << 20, PAGE = 1000, MAX_COINS = 100000;
 
@@ -115,7 +115,8 @@ final class Node {
             JSONArray coins = params.length() > 2 ? new JSONArray() : coins(params.getString(0));
             return new JSONObject().put("result", coins).put("error", JSONObject.NULL).put("id", 1).toString();
         }
-        if (!method.equals("getblockcount") && !method.equals("getblockhash")) return call(method, params);
+        boolean saved = method.equals("getblockcount") || method.equals("getblockhash") || method.equals("getlock");
+        if (!saved) return call(method, params);
         String key = method + params;
         try {
             String answer = call(method, params);
@@ -136,10 +137,22 @@ final class Node {
             return answer;
         } catch (IOException e) {
             String kept = recall(key);
+            // A lock whose state was never read: the state of a lock that nobody closed or gave another key. If
+            // another copy of the wallet changed it, the node refuses the payment when it is submitted.
+            if (kept == null && method.equals("getlock")) kept = untouched(params);
             if (kept == null) throw e;
             offline = true;
             return kept;
         }
+    }
+
+    /** The answer of `getlock` for a lock in its first state: a type 1 lock is open, a type 3 lock has the key
+     *  it was made for. */
+    private static String untouched(JSONArray params) throws Exception {
+        JSONObject state = params.optInt(0) == 3
+                ? new JSONObject().put("state", "key").put("key", params.getString(1))
+                : new JSONObject().put("state", "open");
+        return new JSONObject().put("result", state).put("error", JSONObject.NULL).put("id", 1).toString();
     }
 
     /** The unspent outputs of a lock: read from the node by pages, or the saved ones when it cannot be reached;

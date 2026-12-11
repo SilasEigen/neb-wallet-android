@@ -6,7 +6,7 @@
 # ANDROID_HOME/ndk. Source paths are mapped to fixed prefixes, as the release build of the project does.
 set -euo pipefail
 unset MSYS_NO_PATHCONV  # Git Bash must convert the paths given to the Windows tools
-tag=v1.0.5
+tag=v1.2.0
 root=$(cd "$(dirname "$0")" && pwd)
 project="$root/build/src"
 rm -rf "$project" && mkdir -p "$project"

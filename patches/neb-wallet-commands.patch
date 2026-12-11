@@ -1,14 +1,14 @@
 --- a/node/crates/neb-wallet/src/main.rs
 +++ b/node/crates/neb-wallet/src/main.rs
-@@ -6,6 +6,7 @@
- 
+@@ -7,6 +7,7 @@
  use std::path::{Path, PathBuf};
  
+ use neb_chain::LockState;
 +use neb_chain::Transaction;
+ use neb_chain::keys::{ALG_ED25519_ML_DSA, ALG_SLH_DSA};
+ use neb_chain::tx::{LOCK_KEYED, LOCK_SINGLE};
  use neb_wallet::display::{Look, Row};
- use neb_wallet::wallet::WalletKey;
- use neb_wallet::{ADDRESS_PREFIX, Wallet, decode_address, format_amount, parse_amount, pay, scan};
-@@ -196,7 +197,37 @@
+@@ -296,7 +297,37 @@
              print!("{}", Look::detect().balance(scan.tip_height, &rows, &format_amount(scan.mature_balance())));
              Ok(())
          }
@@ -47,10 +47,10 @@
              // one or several pairs: ADDRESS AMOUNT [ADDRESS AMOUNT ...], all paid by one transaction
              let pairs = &args[(i + 1).min(args.len())..];
              if pairs.is_empty() || !pairs.len().is_multiple_of(2) {
-@@ -220,7 +251,16 @@
-             let chain_id = decode_hex32(&chain_id_text).ok_or("bad genesis hash")?;
+@@ -322,7 +353,16 @@
+             let utxos: Vec<_> = scan.mature().into_iter().filter(|u| signer.spendable(u)).collect();
              let (tx, selection) =
-                 pay(&wallet, &scan.mature(), &payments, &chain_id, change).map_err(|e| e.to_string())?;
+                 pay_with(&wallet, &utxos, &payments, &chain_id, change, Some(&signer)).map_err(|e| e.to_string())?;
 -            let txid = client.send_raw_transaction(&hex(&tx.encode()))?;
 +            let txid = if command == "sign" {
 +                println!("signed   {}", hex(&tx.encode()));
@@ -65,7 +65,7 @@
              println!("outputs  {}", payments.len());
              println!("inputs   {}", selection.inputs.len());
              println!("change   {} NEB", format_amount(selection.change));
-@@ -240,6 +280,13 @@
+@@ -347,6 +387,13 @@
      bytes.iter().map(|b| format!("{b:02x}")).collect()
  }
  
