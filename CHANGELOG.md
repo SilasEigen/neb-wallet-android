@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- "Upgrade my address" on the home screen: your address takes ML-DSA-65 (FIPS 204) and Ed25519 signatures together, and stays the same. It takes two steps, 100 blocks apart, and costs 0.0008 NEB in fees. You can't send from the address between the two steps, and you can't undo it.
+- Coins at an address in the middle of an upgrade show as "On hold" and no longer count as spendable.
+
 ## 0.1.1 - 2026-12-11
 
 Built against NEB 1.2.0.

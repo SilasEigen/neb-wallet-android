@@ -45,7 +45,7 @@ public class MainActivity extends Activity {
     static final String DEFAULT_NODE = Node.PUBLIC;
     /** The wallet locks itself after this time in the background. */
     static final long LOCK_AFTER_MS = 5 * 60 * 1000;
-    static final int HOME = 0, RECEIVE = 1, SEND = 2, SETTINGS = 3;
+    static final int HOME = 0, RECEIVE = 1, SEND = 2, SETTINGS = 3, UPGRADE = 4;
     static final int GREEN = 120, WHITE = 231, GREY = 244, DIM = 240, GROUND = 233, CARD = 234, EDGE = 238;
 
     private SharedPreferences prefs;
@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
             ? new String[] {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
                     Manifest.permission.BLUETOOTH_ADVERTISE}
             : new String[] {Manifest.permission.ACCESS_FINE_LOCATION};
+    private final Upgrade upgrade = new Upgrade(this);
     BluetoothLink link;
     /** True while this phone shows itself to receive a payment by Bluetooth. */
     private boolean listening;
@@ -214,7 +215,7 @@ public class MainActivity extends Activity {
     }
 
     /** A wide button at the bottom of a screen. `main` fills it with green. */
-    private TextView button(LinearLayout into, String label, boolean main, Runnable run) {
+    TextView button(LinearLayout into, String label, boolean main, Runnable run) {
         TextView t = text(label, 16, main ? GROUND : WHITE, true);
         t.setGravity(Gravity.CENTER);
         t.setPadding(px(10), px(17), px(10), px(17));
@@ -276,6 +277,10 @@ public class MainActivity extends Activity {
         else if (screen == RECEIVE) receive();
         else if (screen == SEND) send();
         else if (screen == SETTINGS) settings();
+        else if (screen == UPGRADE) {
+            title("Upgrade address");
+            upgrade.screen(body, bottom);
+        }
         else home();
     }
 
@@ -400,6 +405,7 @@ public class MainActivity extends Activity {
         listening = false;
         password = null;
         balance = maturing = height = nodeError = "";
+        upgrade.clear();
         screen = HOME;
         render();
     }
@@ -487,11 +493,13 @@ public class MainActivity extends Activity {
             line(c, "Spendable   " + (hidden ? "****" : balance) + " NEB", 14, WHITE);
             line(c, "Maturing  + " + (hidden ? "****" : maturing) + " NEB", 14, GREEN);
             line(c, "A mined block can be spent 100 blocks after it was found.", 12, GREY);
-        } else {
+            upgrade.coins(c);
+        } else if (!upgrade.coins(c)) {
             line(c, balance.isEmpty() ? "No figure yet." : "Nothing is maturing.", 14, WHITE);
             line(c, "Coins you receive or mine appear here.", 12, GREY);
         }
         Payments.card(this, body);
+        upgrade.button(bottom);
     }
 
     private void receive() {
@@ -505,7 +513,8 @@ public class MainActivity extends Activity {
         l.setGravity(Gravity.CENTER);
         TextView a = line(body, wrapped(address()), 17, WHITE);
         a.setGravity(Gravity.CENTER);
-        TextView note = line(body, "Give it to the sender, to your miner or to your pool.", 12, GREY);
+        TextView note = line(body, upgrade.done() ? "Upgraded: ML-DSA-65 (FIPS 204) and Ed25519 spend it together."
+                : "Give it to the sender, to your miner or to your pool.", 12, GREY);
         note.setGravity(Gravity.CENTER);
         note.setPadding(0, px(16), 0, 0);
         button(bottom, "Copy Address", true, () -> copy("NEB address", address()));
@@ -676,10 +685,13 @@ public class MainActivity extends Activity {
                 offline = Node.offline;
                 if (failure.isEmpty()) {
                     height = group(result, "height\\s+(\\d+)");
-                    balance = group(result, "total\\s+([0-9.]+) NEB");
+                    // a closed address holds coins that cannot be sent: neb-wallet gives the rest apart
+                    String free = group(result, "free\\s+([0-9.]+) NEB");
+                    balance = free.isEmpty() ? group(result, "total\\s+([0-9.]+) NEB") : free;
+                    upgrade.read(result, offline);
                     maturing = group(result, "immature ([0-9.]+)");
                 }
-                if (password != null && screen == HOME) render();
+                if (password != null && (screen == HOME || screen == UPGRADE)) render();
             });
         }).start();
     }

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Builds neb-wallet for Android into bin/<abi>/: arm64-v8a for phones, x86_64 for the emulator.
 # The sources are the tag below of the project, fetched from its repository (or from the clone named by NEB_REPO),
-# plus patches/neb-wallet-commands.patch: sign, submit, received and export, which the application calls.
+# plus patches/neb-wallet-commands.patch: sign, submit, received and export, which the application calls,
+# and the state of an address upgrade in the output of balance.
 # Needs Rust with the two Android targets and the Android NDK: ANDROID_NDK_HOME, or the newest NDK under
 # ANDROID_HOME/ndk. Source paths are mapped to fixed prefixes, as the release build of the project does.
 set -euo pipefail

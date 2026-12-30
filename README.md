@@ -10,6 +10,7 @@ Status: early. It has run on phones with Android 10 and Android 15, and one phon
 - Shows the balance: spendable coins and coins still maturing.
 - Receive: the address as text and as a QR code.
 - Send: an address and an amount, a review window with the fee, then the payment.
+- Upgrades your address to post-quantum signatures, without changing it.
 - Pays another phone over Bluetooth, with or without internet.
 - Locks itself after 5 minutes in the background.
 
@@ -24,6 +25,12 @@ With no internet, the paying phone signs with the coins it saw the last time it 
 A payment you receive offline is a signed promise until it is in a block: the payer could have spent the same coins somewhere else. The app says so each time.
 
 The link is Bluetooth Low Energy with no pairing. It carries an address and a signed transaction, both public. Nothing authenticates the link, so check the address on both screens before you pay.
+
+## Upgrading an address
+
+"Upgrade my address" moves your address from Ed25519 to ML-DSA-65 (FIPS 204) and Ed25519 together. The address and the secret key stay the same. It takes two steps, 100 blocks apart, and you can't send from the address in between. The fees are 0.0001 NEB and 0.0007 NEB. You can't undo it.
+
+The last step makes the old Ed25519 key public. Your address is closed by then, so that key can't spend from it. It could still spend coins on another network or in a multisig address: don't upgrade a key you use there. The wallet relies on the node to say that the address is closed. For a large amount, use your own node.
 
 ## Verifying a download
 
@@ -55,7 +62,7 @@ You need Rust with the `aarch64-linux-android` and `x86_64-linux-android` target
 app/build-apk.sh
 ```
 
-`build.sh` fetches the NEB sources at the tag named in the script and applies `patches/neb-wallet-commands.patch`, which adds four commands to `neb-wallet`: `sign`, `submit`, `received` and `export`. It builds the program for phones and for the emulator, with source paths mapped to fixed prefixes, so the binaries do not carry the paths of the machine that built them. Set `NEB_REPO` to build from a local clone.
+`build.sh` fetches the NEB sources at the tag named in the script and applies `patches/neb-wallet-commands.patch`, which adds four commands to `neb-wallet`: `sign`, `submit`, `received` and `export`. It also makes `balance` print the state of an address upgrade. It builds the program for phones and for the emulator, with source paths mapped to fixed prefixes, so the binaries do not carry the paths of the machine that built them. Set `NEB_REPO` to build from a local clone.
 
 `app/build-apk.sh` compiles the Java sources and writes `neb-wallet.apk`. It signs with the Android SDK's debug key, or with your own key store when `NEB_APK_KEYSTORE` names it and `NEB_APK_KEYSTORE_PASS` names a file that holds its password.
 

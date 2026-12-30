@@ -35,8 +35,8 @@ final class Node {
     static final String MAINNET = "da2f5af7bb4c5e2bcc8d558b2f4f01d4c88557a943e6cff9cd035638fe9439ae";
     private static final Set<String> CALLS = new HashSet<>(Arrays.asList("getblockcount", "getblockhash", "getblock",
             "getutxos", "getlock", "sendrawtransaction"));
-    /** A JSON-RPC call of the wallet is small; a larger request is not passed on. */
-    private static final int MAX_REQUEST = 65536, MAX_ANSWER = 8 << 20, PAGE = 1000, MAX_COINS = 100000;
+    /** The largest call of the wallet gives the node the last step of an address upgrade, about 117,000 characters. */
+    private static final int MAX_REQUEST = 1 << 18, MAX_ANSWER = 8 << 20, PAGE = 1000, MAX_COINS = 100000;
 
     private static ServerSocket server;
     private static volatile String target = PUBLIC;
