@@ -25,7 +25,7 @@ ndk=$(unix "${ANDROID_NDK_HOME:-$(ls -d "$sdk"/ndk/* | sort -V | tail -1)}")
 tools=$(ls -d "$ndk"/toolchains/llvm/prebuilt/*/bin | head -1)
 cmd=""; [ -f "$tools/aarch64-linux-android24-clang.cmd" ] && cmd=".cmd"
 exe=""; [ -f "$tools/llvm-ar.exe" ] && exe=".exe"
-flags=""
+flags="-C strip=symbols"
 for pair in "$HOME=/home" "${RUSTUP_HOME:-$HOME/.rustup}=/rustup" "${CARGO_HOME:-$HOME/.cargo}=/cargo" "$project=/src"; do
   flags="$flags --remap-path-prefix=$(native "${pair%=*}")=${pair##*=}"
 done
