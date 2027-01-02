@@ -14,13 +14,17 @@ import org.json.JSONObject;
  *
  *  The second step publishes the signing half of the old Ed25519 key. That is safe on the network where the address
  *  is closed and nowhere else: the state of the address must come from the node, never from what the phone
- *  remembers. neb-wallet reads it with the balance and makes both transactions. */
+ *  remembers. neb-wallet reads it with the balance and makes both transactions.
+ *
+ *  From the seed height of the network (section 6.6) an address that was not closed has no step to take: it sends
+ *  nothing for 100 blocks, then its first payment carries the proof of its seed and gives it the same key. */
 final class Upgrade {
     /** A step that is in no block after this many blocks can be asked for again. */
     private static final int RETRY = 10;
 
     private final MainActivity a;
-    /** What neb-wallet says of the address: open, waiting BLOCK, finish, done, multisig, little or unknown. */
+    /** What neb-wallet says of the address: open, waiting BLOCK, finish, done, multisig, little, unknown, and past
+     *  the seed height sealed BLOCK or send. */
     private String state = "", held = "";
     private String chain = "";
     private boolean offline;
@@ -54,20 +58,44 @@ final class Upgrade {
         return state.equals("done");
     }
 
+    private boolean sealed() {
+        return state.startsWith("sealed");
+    }
+
+    /** What the Send screen says when the next payment gives the address its key; null when it does not. */
+    String firstPayment() {
+        if (!state.equals("send")) return null;
+        String text = "Your first payment from this address gives it its new key, ML-DSA-65 (FIPS 204) and Ed25519 "
+                + "together. It takes longer to prepare, its fee is about 0.0007 NEB, and it makes the old Ed25519 "
+                + "key public.";
+        return chain.equals(Node.MAINNET) ? text
+                : text + " This is a test network: anyone could then take coins this key holds on the main network.";
+    }
+
+    /** The words of neb-wallet that pay. It knows the seed height of the main network by itself; on a test chain a
+     *  test build says that the key may be made public, as the Send screen told. */
+    String[] pay(String command, String address, String value) {
+        boolean test = (a.getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        return firstPayment() != null && test && !chain.equals(Node.MAINNET)
+                ? new String[] {command, "--key-on-this-network-only", address, value}
+                : new String[] {command, address, value};
+    }
+
     /** The coins of the closed address, on the home screen. True when there are some. */
     boolean coins(LinearLayout card) {
         if (held.isEmpty()) return false;
         a.line(card, "On hold   + " + (a.hidden ? "****" : held) + " NEB", 14, MainActivity.GREEN);
-        a.line(card, "You can send them once you finish the address upgrade.", 12, MainActivity.GREY);
+        a.line(card, sealed() ? "You can send them from block " + from() + "."
+                : "You can send them once you finish the address upgrade.", 12, MainActivity.GREY);
         return true;
     }
 
     /** The button of the home screen that leads to the upgrade. */
     void button(LinearLayout into) {
-        if (state.isEmpty() || done()) return;
+        if (state.isEmpty() || done() || state.equals("send")) return;
         boolean finish = state.equals("finish");
-        String label = finish ? "Finish the upgrade" : state.startsWith("waiting")
-                ? "Upgrade: next step at block " + from() : "Upgrade my address";
+        String label = finish ? "Finish the upgrade" : sealed() ? "Upgrade: you can send from block " + from()
+                : state.startsWith("waiting") ? "Upgrade: next step at block " + from() : "Upgrade my address";
         a.button(into, label, finish, () -> a.go(MainActivity.UPGRADE));
     }
 
@@ -114,6 +142,13 @@ final class Upgrade {
             a.line(c, "Sent. It counts once it's in a block, in about a minute.", 14, MainActivity.GREEN);
         } else if (done()) {
             a.line(c, "This address is upgraded: ML-DSA-65 and Ed25519 spend it together.", 14, MainActivity.GREEN);
+        } else if (sealed()) {
+            a.line(c, "This address no longer takes its Ed25519 signature alone. You can send from block " + from()
+                    + ".", 14, MainActivity.WHITE);
+            a.line(c, "The chain is at block " + height + ". You can still receive on this address.", 13,
+                    MainActivity.GREY);
+        } else if (firstPayment() != null) {
+            a.line(c, firstPayment(), 14, MainActivity.WHITE);
         } else if (why != null) {
             a.line(c, why, 14, MainActivity.WHITE);
         } else if (open) {
@@ -141,7 +176,7 @@ final class Upgrade {
         } else {
             a.line(c, "No figure yet.", 14, MainActivity.WHITE);
         }
-        if (waits || why != null || !(open || finish)) {
+        if (waits || why != null || sealed() || !(open || finish)) {
             a.button(bottom, "Refresh", false, a::refresh);
             return;
         }

@@ -32,6 +32,8 @@ The link is Bluetooth Low Energy with no pairing. It carries an address and a si
 
 The last step makes the old Ed25519 key public. Your address is closed by then, so that key can't spend from it. It could still spend coins on another network or in a multisig address: don't upgrade a key you use there. The wallet relies on the node to say that the address is closed. For a large amount, use your own node.
 
+From block 72390 of the main network, an address that wasn't upgraded no longer takes its Ed25519 signature alone. You can't send from it for 100 blocks. From block 72490 your first payment gives it the same new key, and there's no step to take. That payment takes longer to prepare, its fee is about 0.0007 NEB, and it makes the old Ed25519 key public in the same way. The wallet holds that block number and takes it from no node.
+
 ## Verifying a download
 
 Each release has a `SHA256SUMS` file signed with the NEB release key, the one that signs the node releases (fingerprint `EBF3 A9A0 37BC D121 0464 2A30 D7FC 5241 9E25 BBC4`):

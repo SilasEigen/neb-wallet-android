@@ -57,6 +57,12 @@ final class Payments {
      *  network too when this phone has internet. */
     static void pay(MainActivity a, BluetoothDevice device, String address, String value) {
         String pw = a.password;
+        if (a.upgrade.firstPayment() != null) {
+            // the proof of the seed is larger than what the link carries (BluetoothLink.MAX_PAYMENT)
+            a.error("The first payment from this address is too large to send by Bluetooth. Make a payment with "
+                    + "internet first, then try again.");
+            return;
+        }
         a.work(() -> Wallet.run(a, pw, "--rpc", a.rpc(), "--wallet", a.walletFile.getPath(), "sign", address, value),
                 out -> {
                     String hex = MainActivity.group(out, "signed\\s+([0-9a-f]+)");

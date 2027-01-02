@@ -19,13 +19,16 @@
  use neb_wallet::{format_amount, parse_amount, pay_with, scan};
  
  fn main() {
-@@ -294,9 +297,43 @@
+@@ -308,9 +311,46 @@
                  });
              }
              print!("{}", Look::detect().balance(scan.tip_height, &rows, &format_amount(scan.mature_balance())));
 +            if let Some(key) = wallet.keys.first() {
 +                println!("chain    {}", hex(&chain_id));
-+                print!("{}", upgrade_state(&client, key, &scan));
++                // the seed height of the network (spec/pq-locks.md section 6.6); a relay may not tell it
++                let told = pq::seed_from(&client).unwrap_or(None);
++                let seed = pq::seed_rule(&chain_id, told, false, unix_time()).0;
++                print!("{}", upgrade_state(&client, key, &scan, seed));
 +            }
 +            Ok(())
 +        }
@@ -34,8 +37,9 @@
 +            for key in &wallet.keys {
 +                println!("{}", key.secret_hex());
 +            }
-+            Ok(())
-+        }
+             Ok(())
+         }
+-        "send" => {
 +        "submit" => {
 +            let text = args.get(i + 1).ok_or("submit needs a signed transaction in hex")?;
 +            let tx = Transaction::decode(&decode_hex(text).ok_or("the transaction is not hex")?)?;
@@ -57,17 +61,16 @@
 +            }
 +            println!("received {} NEB", format_amount(total));
 +            println!("txid     {}", hex(&tx.txid()));
-             Ok(())
-         }
--        "send" => {
++            Ok(())
++        }
 +        "send" | "sign" => {
              // one or several pairs: ADDRESS AMOUNT [ADDRESS AMOUNT ...], all paid by one transaction
              let pairs = &args[(i + 1).min(args.len())..];
-             if pairs.is_empty() || !pairs.len().is_multiple_of(2) {
-@@ -322,7 +359,16 @@
-             let utxos: Vec<_> = scan.mature().into_iter().filter(|u| signer.spendable(u)).collect();
-             let (tx, selection) =
-                 pay_with(&wallet, &utxos, &payments, &chain_id, change, Some(&signer)).map_err(|e| e.to_string())?;
+             let (confirmed, pairs) = match pairs {
+@@ -353,7 +393,16 @@
+                     _ => e.to_string(),
+                 },
+             )?;
 -            let txid = client.send_raw_transaction(&hex(&tx.encode()))?;
 +            let txid = if command == "sign" {
 +                println!("signed   {}", hex(&tx.encode()));
@@ -82,14 +85,16 @@
              println!("outputs  {}", payments.len());
              println!("inputs   {}", selection.inputs.len());
              println!("change   {} NEB", format_amount(selection.change));
-@@ -347,6 +393,47 @@
+@@ -382,6 +431,61 @@
      bytes.iter().map(|b| format!("{b:02x}")).collect()
  }
  
 +/// Where the type 1 address of `key` stands between its Ed25519 key and a post-quantum key (spec/pq-locks.md
 +/// section 6), in one line: the step that `close` or `attach` can take now, or why there is none. A second line gives
 +/// the coins that a closed address holds. The state must come from the node: an attach publishes the Ed25519 key.
-+fn upgrade_state(client: &RpcClient, key: &WalletKey, scan: &Scan) -> String {
++/// From the seed height an address without a key has no step to take: it waits 100 blocks (`sealed N`, its coins
++/// are held until block N), then its first payment gives it its key (`send`).
++fn upgrade_state(client: &RpcClient, key: &WalletKey, scan: &Scan, seed: Option<u32>) -> String {
 +    let next = scan.tip_height + 1;
 +    let lock = (LOCK_SINGLE, key.lock_data);
 +    let coins = || scan.utxos.iter().filter(|u| (u.lock_type, u.lock_data) == lock && u.mature(next)).map(|u| u.amount);
@@ -101,23 +106,35 @@
 +        None => return "upgrade  unknown\n".into(),
 +        Some(state) => state,
 +    };
-+    let step = match state {
-+        Some(LockState::Key(_)) => "done".to_string(),
-+        Some(LockState::Closed(at)) if next < at + 100 => format!("waiting {}", at + 100),
++    // the first block that takes the proof of an address the seed height found open
++    let direct = seed.filter(|from| next >= *from).map(|from| from + 100);
++    let sealed = state.is_none() && direct.is_some_and(|from| next < from);
++    let step = match (state, direct) {
++        (Some(LockState::Key(_)), _) => "done".to_string(),
++        (Some(LockState::Closed(at)), _) if next < at + 100 => format!("waiting {}", at + 100),
++        (None, Some(from)) if sealed => format!("sealed {from}"),
 +        _ if multisig > FEE => "multisig".into(),
-+        Some(LockState::Closed(_)) if largest < pq::PROOF_FEE + DUST => "little".into(),
-+        Some(LockState::Closed(_)) => "finish".into(),
-+        None if largest < FEE + pq::PROOF_FEE + DUST => "little".into(),
-+        None => "open".into(),
++        (None, Some(_)) => "send".into(),
++        _ => step_of(state, largest),
 +    };
-+    let held = match state {
-+        Some(LockState::Closed(_)) => {
-+            let held = coins().sum::<u64>();
-+            format!("held     {} NEB\nfree     {} NEB\n", format_amount(held), format_amount(scan.mature_balance() - held))
-+        }
-+        _ => String::new(),
++    let held = if sealed || matches!(state, Some(LockState::Closed(_))) {
++        let held = coins().sum::<u64>();
++        format!("held     {} NEB\nfree     {} NEB\n", format_amount(held), format_amount(scan.mature_balance() - held))
++    } else {
++        String::new()
 +    };
 +    format!("upgrade  {step}\n{held}")
++}
++
++/// The step of `close` and `attach` below the seed height, from the largest output of the address.
++fn step_of(state: Option<LockState>, largest: u64) -> String {
++    match state {
++        Some(LockState::Closed(_)) if largest < pq::PROOF_FEE + DUST => "little",
++        Some(LockState::Closed(_)) => "finish",
++        None if largest < FEE + pq::PROOF_FEE + DUST => "little",
++        _ => "open",
++    }
++    .into()
 +}
 +
 +fn decode_hex(text: &str) -> Option<Vec<u8>> {

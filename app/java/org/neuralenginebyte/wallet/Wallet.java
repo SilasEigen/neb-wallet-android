@@ -34,6 +34,13 @@ final class Wallet {
 
     /** Runs neb-wallet and returns what it printed. The password travels in the environment of the child process
      *  only; it is never written to storage. */
+    /** `first` followed by `rest`, for a command whose last words are made elsewhere. */
+    static String[] with(String[] rest, String... first) {
+        String[] all = Arrays.copyOf(first, first.length + rest.length);
+        System.arraycopy(rest, 0, all, first.length, rest.length);
+        return all;
+    }
+
     static String run(Context c, String password, String... args) throws Exception {
         List<String> command = new ArrayList<>();
         command.add(c.getApplicationInfo().nativeLibraryDir + "/libnebwallet.so");

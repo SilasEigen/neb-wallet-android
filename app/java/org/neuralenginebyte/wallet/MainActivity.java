@@ -64,7 +64,7 @@ public class MainActivity extends Activity {
             ? new String[] {Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT,
                     Manifest.permission.BLUETOOTH_ADVERTISE}
             : new String[] {Manifest.permission.ACCESS_FINE_LOCATION};
-    private final Upgrade upgrade = new Upgrade(this);
+    final Upgrade upgrade = new Upgrade(this);
     BluetoothLink link;
     /** True while this phone shows itself to receive a payment by Bluetooth. */
     private boolean listening;
@@ -594,8 +594,11 @@ public class MainActivity extends Activity {
         body.addView(find, findAt);
         label(body, "AMOUNT");
         EditText amount = field(body, "0.0", InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
-        line(body, "Spendable " + (balance.isEmpty() ? "-" : balance) + " NEB · fee " + FEE + " NEB", 12, GREY)
+        // past the seed height the first payment of the address carries the proof of its seed
+        String first = upgrade.firstPayment(), fee = first == null ? FEE : "about 0.0007";
+        line(body, "Spendable " + (balance.isEmpty() ? "-" : balance) + " NEB · fee " + fee + " NEB", 12, GREY)
                 .setPadding(px(4), px(10), 0, 0);
+        if (first != null) line(body, first, 12, GREY).setPadding(px(4), px(10), 0, 0);
 
         // The button says what is missing, and turns green once the payment can be reviewed.
         TextView review = button(bottom, "", true, () -> { });
@@ -625,10 +628,10 @@ public class MainActivity extends Activity {
             if (device != null && address.equals(peerAddress)) {
                 ask2.setNeutralButton("By Bluetooth", (d, w) -> Payments.pay(this, device, address, value));
             }
-            ask2.setMessage("To\n" + wrapped(address) + "\n\nFee " + FEE + " NEB\n\nA payment cannot be undone.")
+            ask2.setMessage("To\n" + wrapped(address) + "\n\nFee " + fee + " NEB\n\nA payment cannot be undone.")
                     .setPositiveButton("Send", (d, w) -> work(
-                            () -> Wallet.run(this, password, "--rpc", rpc(), "--wallet",
-                                    walletFile.getPath(), "send", address, value),
+                            () -> Wallet.run(this, password, Wallet.with(upgrade.pay("send", address, value),
+                                    "--rpc", rpc(), "--wallet", walletFile.getPath())),
                             out -> {
                                 new AlertDialog.Builder(this).setTitle("Sent").setMessage(out.trim())
                                         .setPositiveButton("OK", null).show();
